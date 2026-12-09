@@ -87,6 +87,20 @@ Open `http://127.0.0.1:5000` in your browser.
 streamlit run app.py
 ```
 
+## Render Deployment (Free Python Web Service)
+
+SentryIQ is configured for Render's 512 MB free tier using [requirements-render.txt](requirements-render.txt), [.python-version](.python-version), and [render.yaml](render.yaml). The raw training dataset (`data/creditcard.csv`) is not required for deployment or inference.
+
+- **Runtime**: Python `3.13.2` (matches the local model artifact environment for `scikit-learn==1.9.1`, `numpy==2.5.5`, `pandas==3.1.2`, and `joblib==1.6.0`)
+- **Build Command**: `pip install -r requirements-render.txt`
+- **Start Command**: `gunicorn --bind 0.0.0.0:$PORT --workers 1 --timeout 120 web_app:app`
+- **Environment Variables**:
+  - `PYTHON_VERSION=3.13.2`
+  - `MAX_BATCH_MB=5` (conservative hosted limit for 512 MB RAM; local default remains 25 MB)
+  - `MAX_BATCH_ROWS=5000` (conservative hosted limit for 512 MB RAM; local default remains 100,000 rows)
+
+> **Educational Demonstration Notice:** Hosted deployments use historical 2013 transaction data and precomputed artifacts. Do not upload confidential or live production financial data.
+
 ## Run Tests
 
 ```powershell

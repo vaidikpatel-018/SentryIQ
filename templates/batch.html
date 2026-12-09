@@ -13,12 +13,18 @@
     <h1 class="page-title">Batch Analysis</h1>
     <p class="page-lead">
       Upload a CSV file containing the 30 required columns (<code>Time</code>, <code>V1</code>–<code>V28</code>, <code>Amount</code>)
-      to score transactions in memory without persisting uploaded data.
+      to score transactions in memory without persisting uploaded data. Educational demonstration only — do not upload confidential financial data.
     </p>
   </div>
 
   <div class="surface">
-    <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload CSV file">
+    <div id="dropzone"
+         class="dropzone"
+         tabindex="0"
+         role="button"
+         aria-label="Upload CSV file"
+         data-max-batch-mb="{{ max_batch_mb }}"
+         data-max-batch-rows="{{ max_batch_rows }}">
       <p class="dropzone-title">Drag and drop a CSV file here, or click to browse</p>
       <p class="dropzone-sub" id="selected-file-label">
         Maximum {{ max_batch_mb }} MB and {{ "{:,}".format(max_batch_rows) }} rows.

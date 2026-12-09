@@ -203,3 +203,51 @@ def test_flask_pages_and_endpoints():
         )
         assert resp_bad_batch.status_code == 400
         assert "malformed non-numeric" in resp_bad_batch.get_json()["error"]
+
+
+def test_render_deployment_configuration(monkeypatch, tmp_path):
+    import src.data as data_mod
+    import web_app
+
+    # 1. requirements-render.txt contains pinned runtime deps and excludes dev/Streamlit deps
+    req_render = Path("requirements-render.txt").read_text(encoding="utf-8")
+    for pkg in ["Flask==", "gunicorn==", "joblib==", "numpy==", "pandas==", "scikit-learn=="]:
+        assert pkg in req_render
+    for excluded in ["streamlit", "pytest", "plotly", "pyarrow"]:
+        assert excluded not in req_render.lower()
+
+    # 2. Python version and Render configuration
+    assert Path(".python-version").read_text(encoding="utf-8").strip() == "3.13.2"
+    render_yaml = Path("render.yaml").read_text(encoding="utf-8")
+    assert "pip install -r requirements-render.txt" in render_yaml
+    assert "gunicorn --bind 0.0.0.0:$PORT --workers 1 --timeout 120 web_app:app" in render_yaml
+
+    # 3. Valid WSGI entry point
+    assert callable(web_app.app)
+    assert hasattr(web_app.app, "wsgi_app")
+
+    # 4. Local vs hosted batch limit resolution and frontend rendering
+    monkeypatch.delenv("RENDER", raising=False)
+    monkeypatch.delenv("MAX_BATCH_MB", raising=False)
+    monkeypatch.delenv("MAX_BATCH_ROWS", raising=False)
+    assert web_app.resolve_batch_limits() == (25, 100_000)
+
+    monkeypatch.setenv("RENDER", "true")
+    hosted_app = web_app.create_app()
+    assert hosted_app.config["MAX_BATCH_MB"] == 5
+    assert hosted_app.config["MAX_BATCH_ROWS"] == 5_000
+    assert hosted_app.config["MAX_CONTENT_LENGTH"] == 5 * 1024 * 1024
+
+    hosted_client = hosted_app.test_client()
+    hosted_html = hosted_client.get("/batch").get_data(as_text=True)
+    assert 'data-max-batch-mb="5"' in hosted_html
+    assert 'data-max-batch-rows="5000"' in hosted_html
+    assert "Maximum 5 MB and 5,000 rows" in hosted_html
+    assert "Do not upload confidential" in hosted_html
+
+    # 5. Raw training dataset is not required for serving/inference
+    monkeypatch.setattr(data_mod, "RAW_DATA_PATH", tmp_path / "nonexistent_creditcard.csv")
+    assert hosted_client.get("/").status_code == 200
+    presets = web_app.get_json_artifact("sample_presets.json")
+    resp = hosted_client.post("/api/predict", json={"features": presets[0]["features"]})
+    assert resp.status_code == 200

@@ -1,8 +1,9 @@
 (function () {
   "use strict";
 
-  const MAX_BYTES = 25 * 1024 * 1024;
   const dropzone = document.getElementById("dropzone");
+  const maxBatchMb = Number.parseInt(dropzone.dataset.maxBatchMb || "25", 10) || 25;
+  const MAX_BYTES = maxBatchMb * 1024 * 1024;
   const fileInput = document.getElementById("batch-file-input");
   const fileLabel = document.getElementById("selected-file-label");
   const clearBtn = document.getElementById("batch-clear-btn");
@@ -77,7 +78,7 @@
     }
     if (file.size > MAX_BYTES) {
       resetSelection();
-      showError("Selected file exceeds the 25 MB limit.");
+      showError(`Selected file exceeds the ${maxBatchMb} MB limit.`);
       return;
     }
 

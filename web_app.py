@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +18,32 @@ from src.prediction import load_model_artifact, score_transactions
 BASE_DIR = Path(__file__).resolve().parent
 ARTIFACTS_DIR = BASE_DIR / "artifacts"
 SAMPLE_CSV_PATH = BASE_DIR / "data" / "sample_transactions.csv"
-MAX_BATCH_MB = 25
-MAX_BATCH_BYTES = MAX_BATCH_MB * 1024 * 1024
-MAX_BATCH_ROWS = 100_000
+DEFAULT_LOCAL_BATCH_MB = 25
+DEFAULT_LOCAL_BATCH_ROWS = 100_000
+DEFAULT_HOSTED_BATCH_MB = 5
+DEFAULT_HOSTED_BATCH_ROWS = 5_000
+
+
+def _parse_positive_int(raw: str | None, default: int) -> int:
+    """Parse a positive integer environment variable or fall back to default."""
+    if raw is None or not raw.strip():
+        return default
+    try:
+        val = int(raw.strip())
+        return val if val > 0 else default
+    except ValueError:
+        return default
+
+
+def resolve_batch_limits() -> tuple[int, int]:
+    """Return (max_batch_mb, max_batch_rows) using hosted or local defaults."""
+    is_hosted = os.environ.get("RENDER", "").strip().lower() == "true"
+    default_mb = DEFAULT_HOSTED_BATCH_MB if is_hosted else DEFAULT_LOCAL_BATCH_MB
+    default_rows = DEFAULT_HOSTED_BATCH_ROWS if is_hosted else DEFAULT_LOCAL_BATCH_ROWS
+
+    max_mb = _parse_positive_int(os.environ.get("MAX_BATCH_MB"), default_mb)
+    max_rows = _parse_positive_int(os.environ.get("MAX_BATCH_ROWS"), default_rows)
+    return max_mb, max_rows
 
 _ARTIFACT_CACHE: dict[str, Any] | None = None
 _JSON_CACHE: dict[str, Any] = {}
@@ -46,17 +70,22 @@ def get_json_artifact(filename: str) -> Any:
 
 def create_app() -> Flask:
     """Create and configure the SentryIQ Flask application."""
+    max_batch_mb, max_batch_rows = resolve_batch_limits()
+    max_batch_bytes = max_batch_mb * 1024 * 1024
+
     app = Flask(
         __name__,
         template_folder=str(BASE_DIR / "templates"),
         static_folder=str(BASE_DIR / "static"),
     )
-    app.config["MAX_CONTENT_LENGTH"] = MAX_BATCH_BYTES
+    app.config["MAX_CONTENT_LENGTH"] = max_batch_bytes
+    app.config["MAX_BATCH_MB"] = max_batch_mb
+    app.config["MAX_BATCH_ROWS"] = max_batch_rows
 
     @app.errorhandler(RequestEntityTooLarge)
     def handle_file_too_large(_err: RequestEntityTooLarge):
         return (
-            jsonify({"error": f"Uploaded file exceeds the {MAX_BATCH_MB} MB limit."}),
+            jsonify({"error": f"Uploaded file exceeds the {max_batch_mb} MB limit."}),
             413,
         )
 
@@ -105,8 +134,8 @@ def create_app() -> Flask:
         return render_template(
             "batch.html",
             active_page="batch",
-            max_batch_mb=MAX_BATCH_MB,
-            max_batch_rows=MAX_BATCH_ROWS,
+            max_batch_mb=max_batch_mb,
+            max_batch_rows=max_batch_rows,
             has_sample_csv=SAMPLE_CSV_PATH.exists(),
         )
 
@@ -207,21 +236,21 @@ def create_app() -> Flask:
         raw_bytes = uploaded.read()
         if not raw_bytes:
             return jsonify({"error": "Uploaded CSV file is empty."}), 400
-        if len(raw_bytes) > MAX_BATCH_BYTES:
-            return jsonify({"error": f"Uploaded file exceeds the {MAX_BATCH_MB} MB limit."}), 413
+        if len(raw_bytes) > max_batch_bytes:
+            return jsonify({"error": f"Uploaded file exceeds the {max_batch_mb} MB limit."}), 413
 
         try:
             raw_df = pd.read_csv(io.BytesIO(raw_bytes))
         except Exception:
             return jsonify({"error": "Could not parse uploaded file as a valid CSV."}), 400
 
-        if len(raw_df) > MAX_BATCH_ROWS:
+        if len(raw_df) > max_batch_rows:
             return (
                 jsonify(
                     {
                         "error": (
                             f"Uploaded CSV has {len(raw_df):,} rows, exceeding the "
-                            f"{MAX_BATCH_ROWS:,}-row batch limit."
+                            f"{max_batch_rows:,}-row batch limit."
                         )
                     }
                 ),

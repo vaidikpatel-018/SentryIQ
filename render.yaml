@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: sentryiq
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-render.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --timeout 120 web_app:app
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: MAX_BATCH_MB
+        value: "5"
+      - key: MAX_BATCH_ROWS
+        value: "5000"
