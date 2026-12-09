@@ -73,6 +73,16 @@ This generates the fitted pipeline (`artifacts/sentryiq_model.joblib`), evaluati
 
 ## Launch Application
 
+### Flask Web Application (Primary)
+
+```powershell
+python web_app.py
+```
+
+Open `http://127.0.0.1:5000` in your browser.
+
+### Streamlit Dashboard (Alternative Interface)
+
 ```powershell
 streamlit run app.py
 ```

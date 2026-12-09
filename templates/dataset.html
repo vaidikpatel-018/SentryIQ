@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Dataset Explorer — SentryIQ{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <p class="page-eyebrow">Historical Data</p>
+    <h1 class="page-title">Dataset Explorer</h1>
+    <p class="page-lead">
+      Static historical analysis of the September 2013 European cardholder dataset.
+      These figures reflect archival records, not live financial monitoring.
+    </p>
+  </div>
+
+  <div class="metrics-row">
+    <div class="metric-box">
+      <div class="metric-box-label">Unique Transactions</div>
+      <div class="metric-box-val">{{ "{:,}".format(overview.summary.dedup_rows) }}</div>
+      <div class="metric-box-sub">{{ "{:,}".format(overview.summary.duplicate_rows) }} duplicates removed</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-box-label">Legitimate</div>
+      <div class="metric-box-val text-legit">{{ "{:,}".format(overview.summary.dedup_legit) }}</div>
+      <div class="metric-box-sub">{{ "%.3f"|format(100 * (1 - overview.summary.dedup_fraud_rate)) }}% of unique records</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-box-label">Fraudulent</div>
+      <div class="metric-box-val text-fraud">{{ "{:,}".format(overview.summary.dedup_fraud) }}</div>
+      <div class="metric-box-sub">Labeled historical fraud</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-box-label">Historical Fraud Rate</div>
+      <div class="metric-box-val">{{ "%.3f"|format(overview.summary.dedup_fraud_rate * 100) }}%</div>
+      <div class="metric-box-sub">Severe class imbalance</div>
+    </div>
+  </div>
+
+  <section class="chart-section section-block">
+    <h2 class="chart-heading">Hourly Transaction Distribution</h2>
+    <p class="chart-caption">Within-class percentage share by hour of day (Time mod 24h) across all unique records.</p>
+    <div id="dataset-hourly-chart" class="chart-canvas"></div>
+  </section>
+
+  <section class="chart-section section-block">
+    <h2 class="chart-heading">Fraud Rate by Transaction Amount Bracket</h2>
+    <p class="chart-caption">Observed percentage of historical transactions labeled fraudulent within each amount range.</p>
+    <div id="dataset-amount-chart" class="chart-canvas"></div>
+  </section>
+
+  <section class="surface section-block">
+    <h2 class="section-title">Dataset Provenance &amp; Chronological Split</h2>
+    <p class="page-lead" style="max-width: 72ch; margin-bottom: 1.25rem;">
+      Sourced from the Kaggle Credit Card Fraud Detection dataset (ULB Machine Learning Group &amp; Worldline,
+      September 2013; {{ "{:,}".format(overview.summary.raw_rows) }} raw rows, {{ overview.summary.missing_values }} missing values).
+      Exact duplicates were removed first, and remaining records were split chronologically by <code>Time</code>.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Split</th>
+            <th class="num">Rows</th>
+            <th class="num">Fraud Cases</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Train (60%)</td>
+            <td class="num">{{ "{:,}".format(splits.train_rows) }}</td>
+            <td class="num">{{ "{:,}".format(splits.train_fraud) }}</td>
+          </tr>
+          <tr>
+            <td>Validation (20%)</td>
+            <td class="num">{{ "{:,}".format(splits.val_rows) }}</td>
+            <td class="num">{{ "{:,}".format(splits.val_fraud) }}</td>
+          </tr>
+          <tr>
+            <td>Test (20%, Held-Out)</td>
+            <td class="num">{{ "{:,}".format(splits.test_rows) }}</td>
+            <td class="num">{{ "{:,}".format(splits.test_fraud) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="overview-data" type="application/json">{{ overview | tojson }}</script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const overview = JSON.parse(document.getElementById("overview-data").textContent);
+    window.SentryCharts.renderDatasetCharts(overview);
+  });
+</script>
+{% endblock %}

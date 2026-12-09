@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SentryIQ{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{{ url_for('home') }}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2.5L4.5 5.8V11.8C4.5 16.9 7.8 21.2 12 22.5C16.2 21.2 19.5 16.9 19.5 11.8V5.8L12 2.5Z"
+                fill="#181A1D" stroke="#A8E6CF" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M9 12.2L11.1 14.3L15.3 10.1" stroke="#A8E6CF" stroke-width="1.6"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>SentryIQ</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a class="nav-link {% if active_page == 'home' %}is-active{% endif %}" href="{{ url_for('home') }}">Home</a>
+        <a class="nav-link {% if active_page == 'scanner' %}is-active{% endif %}" href="{{ url_for('scanner') }}">Scanner</a>
+        <a class="nav-link {% if active_page == 'batch' %}is-active{% endif %}" href="{{ url_for('batch') }}">Batch</a>
+        <a class="nav-link {% if active_page == 'dataset' %}is-active{% endif %}" href="{{ url_for('dataset') }}">Dataset</a>
+        <a class="nav-link {% if active_page == 'insights' %}is-active{% endif %}" href="{{ url_for('insights') }}">Model Insights</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>SentryIQ — Educational machine learning project on historical 2013 card transaction data. Not for live production fraud screening.</span>
+      <a href="https://github.com/vaidikpatel-018/SentryIQ" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+    </div>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

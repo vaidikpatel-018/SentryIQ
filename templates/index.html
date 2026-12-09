@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}SentryIQ — Financial Fraud Detection{% endblock %}
+
+{% block content %}
+<div class="container">
+  <section class="hero">
+    <p class="page-eyebrow">Credit Card Fraud Scoring</p>
+    <h1 class="hero-title">Identify suspicious card transactions with precision.</h1>
+    <p class="hero-desc">
+      SentryIQ scores individual transactions and CSV batches using a Random Forest pipeline
+      trained on deduplicated, chronologically split European cardholder data.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="{{ url_for('scanner') }}">Analyze a transaction</a>
+      <a class="btn btn-secondary" href="{{ url_for('batch') }}">Upload a CSV</a>
+    </div>
+  </section>
+
+  <section class="hero-stats" aria-label="Project summary">
+    {% for stat in hero_stats %}
+    <div class="stat-item">
+      <div class="stat-label">{{ stat.label }}</div>
+      <div class="stat-value">{{ stat.value }}</div>
+      <div class="stat-note">{{ stat.note }}</div>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="how-section">
+    <h2 class="section-title">How it works</h2>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-num">01</div>
+        <h3 class="step-title">Chronological Validation</h3>
+        <p class="step-body">
+          Exact duplicates are removed before splitting by elapsed time so model evaluation
+          reflects unseen future transactions without leakage.
+        </p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">02</div>
+        <h3 class="step-title">Leak-Free Preprocessing</h3>
+        <p class="step-body">
+          Time is encoded cyclically over 24 hours, transaction amount is robustly scaled,
+          and missing numeric values are median-imputed inside the pipeline.
+        </p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">03</div>
+        <h3 class="step-title">Thresholded Risk Scoring</h3>
+        <p class="step-body">
+          Transactions receive an uncalibrated ranking score and are classified into Low,
+          Medium, or High risk tiers against the validation-tuned threshold.
+        </p>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

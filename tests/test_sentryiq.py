@@ -75,13 +75,33 @@ def test_validate_rejects_empty_and_missing_columns():
 def test_validate_rejects_non_numeric_and_inf():
     bad_df = _make_sample_df(3)
     bad_df["Amount"] = ["abc", "def", "ghi"]
-    with pytest.raises(ValueError, match="no valid numeric values"):
+    with pytest.raises(ValueError, match="malformed non-numeric value"):
         validate_transaction_dataframe(bad_df)
 
     inf_df = _make_sample_df(3)
     inf_df.loc[1, "V2"] = np.inf
     with pytest.raises(ValueError, match="infinite values"):
         validate_transaction_dataframe(inf_df)
+
+
+def test_validate_rejects_mixed_valid_invalid_numeric_and_preserves_missing():
+    mixed_df = _make_sample_df(4)
+    mixed_df["Amount"] = [10.5, "invalid_num", 25.0, np.nan]
+    with pytest.raises(ValueError, match="Column 'Amount'.*malformed non-numeric"):
+        validate_transaction_dataframe(mixed_df)
+
+    mixed_pca_df = _make_sample_df(3)
+    mixed_pca_df["V1"] = ["1.25", "bad", "-0.5"]
+    with pytest.raises(ValueError, match="Column 'V1'.*malformed non-numeric"):
+        validate_transaction_dataframe(mixed_pca_df)
+
+    # Genuinely missing values (NaN / empty string) are preserved for median imputation.
+    missing_df = _make_sample_df(4)
+    missing_df["Amount"] = [10.5, np.nan, "", 40.0]
+    validated = validate_transaction_dataframe(missing_df)
+    assert validated["Amount"].isna().tolist() == [False, True, True, False]
+    assert validated["Amount"].iloc[0] == pytest.approx(10.5)
+    assert validated["Amount"].iloc[3] == pytest.approx(40.0)
 
 
 def test_risk_tier_assignment():
@@ -120,3 +140,66 @@ def test_app_artifacts_and_render_imports():
     assert artifact["model_name"] in report["models"]
     assert overview["summary"]["dedup_rows"] > 0
     assert len(presets) >= 2
+
+
+def test_flask_pages_and_endpoints():
+    import io
+    from web_app import app, get_json_artifact
+
+    client = app.test_client()
+
+    for route in ["/", "/scanner", "/batch", "/dataset", "/insights", "/api/sample-csv"]:
+        resp = client.get(route)
+        assert resp.status_code == 200, f"Route {route} returned {resp.status_code}"
+
+    presets = get_json_artifact("sample_presets.json")
+    legit_preset = next(p for p in presets if p["true_class"] == 0)
+    fraud_preset = next(p for p in presets if p["true_class"] == 1)
+
+    resp_legit = client.post("/api/predict", json={"features": legit_preset["features"]})
+    assert resp_legit.status_code == 200
+    assert resp_legit.get_json()["prediction_label"] == "Legitimate"
+
+    resp_fraud = client.post("/api/predict", json={"features": fraud_preset["features"]})
+    assert resp_fraud.status_code == 200
+    assert resp_fraud.get_json()["prediction_label"] == "Fraudulent"
+
+    bad_features = dict(legit_preset["features"])
+    bad_features["Amount"] = "not-a-number"
+    resp_bad = client.post("/api/predict", json={"features": bad_features})
+    assert resp_bad.status_code == 400
+    assert "error" in resp_bad.get_json()
+
+    sample_path = Path("data/sample_transactions.csv")
+    if sample_path.exists():
+        resp_batch = client.post(
+            "/api/batch",
+            data={"file": (io.BytesIO(sample_path.read_bytes()), "sample.csv")},
+            content_type="multipart/form-data",
+        )
+        assert resp_batch.status_code == 200
+        batch_data = resp_batch.get_json()
+        assert batch_data["summary"]["total"] == 10
+        assert batch_data["summary"]["flagged"] == 3
+        assert len(batch_data["flagged_rows"]) == 3
+        assert "fraud_score" in batch_data["csv_content"]
+
+        batch_html = client.get("/batch").get_data(as_text=True)
+        dropzone_end = batch_html.index("</div>", batch_html.index('id="dropzone"'))
+        input_pos = batch_html.index('id="batch-file-input"')
+        assert input_pos > dropzone_end, "File input must not be nested inside #dropzone"
+        assert 'id="batch-clear-btn"' in batch_html
+        assert 'id="batch-status"' in batch_html
+        assert 'id="batch-submit-btn"' in batch_html
+
+        bad_df = pd.read_csv(sample_path).head(3)
+        bad_df["Amount"] = bad_df["Amount"].astype(object)
+        bad_df.loc[1, "Amount"] = "malformed"
+        bad_csv = bad_df.to_csv(index=False).encode("utf-8")
+        resp_bad_batch = client.post(
+            "/api/batch",
+            data={"file": (io.BytesIO(bad_csv), "bad.csv")},
+            content_type="multipart/form-data",
+        )
+        assert resp_bad_batch.status_code == 400
+        assert "malformed non-numeric" in resp_bad_batch.get_json()["error"]

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Transaction Scanner — SentryIQ{% endblock %}
+
+{% block content %}
+<div class="container container-narrow">
+  <div class="page-header">
+    <p class="page-eyebrow">Single Transaction</p>
+    <h1 class="page-title">Transaction Scanner</h1>
+    <p class="page-lead">
+      Select a held-out test transaction or enter custom feature values to evaluate
+      the active {{ model_name }} pipeline.
+    </p>
+  </div>
+
+  <div class="surface">
+    <form id="scanner-form" novalidate>
+      <div class="field">
+        <label for="preset-select">Sample Transaction</label>
+        <select id="preset-select" name="preset">
+          {% for preset in presets %}
+          <option value="{{ loop.index0 }}">{{ preset.label }}</option>
+          {% endfor %}
+          <option value="custom">Custom Input (Zero-Initialized)</option>
+        </select>
+        <p class="field-hint" id="preset-hint"></p>
+      </div>
+
+      <div class="form-grid-2" style="margin-top: 1.25rem;">
+        <div class="field">
+          <label for="input-Time">Time (seconds elapsed)</label>
+          <input id="input-Time" name="Time" type="number" step="0.01" min="0" required>
+        </div>
+        <div class="field">
+          <label for="input-Amount">Amount</label>
+          <input id="input-Amount" name="Amount" type="number" step="0.01" min="0" required>
+        </div>
+      </div>
+
+      <details class="accordion">
+        <summary>Advanced Features (V1–V28 PCA Components)</summary>
+        <div class="accordion-body">
+          <p class="field-hint">
+            V1–V28 are anonymized PCA components from the original dataset.
+          </p>
+          <div class="pca-grid">
+            {% for col in pca_cols %}
+            <div class="field">
+              <label for="input-{{ col }}">{{ col }}</label>
+              <input id="input-{{ col }}" name="{{ col }}" type="number" step="0.0001" required>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </details>
+
+      <div class="form-actions">
+        <button id="analyze-btn" class="btn btn-primary" type="submit">Analyze Transaction</button>
+      </div>
+
+      <div id="scanner-error" class="notice notice-error hidden" role="alert"></div>
+    </form>
+  </div>
+
+  <section id="scanner-result" class="result-panel hidden" aria-live="polite">
+    <div class="result-top">
+      <div>
+        <div class="result-kicker">Predicted Classification</div>
+        <div id="result-classification" class="result-classification"></div>
+      </div>
+      <div class="result-metrics">
+        <div>
+          <div class="result-metric-label">Risk Level</div>
+          <div class="result-metric-val"><span id="result-risk-pill" class="pill"></span></div>
+        </div>
+        <div>
+          <div class="result-metric-label">Model Fraud Score</div>
+          <div id="result-score" class="result-metric-val"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-secondary">
+      <div id="result-threshold-note"></div>
+      <div>
+        Model scores are uncalibrated ranking outputs in [0, 1], not calibrated probabilities.
+      </div>
+    </div>
+
+    <div id="result-ground-truth" class="notice hidden"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="presets-data" type="application/json">{{ presets | tojson }}</script>
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+{% endblock %}

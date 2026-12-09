@@ -25,7 +25,15 @@ def load_model_artifact(path: Path | str = DEFAULT_MODEL_PATH) -> dict[str, Any]
 
 
 def validate_transaction_dataframe(df: pd.DataFrame) -> pd.DataFrame:
-    """Validate uploaded batch DataFrame and coerce feature columns to numeric."""
+    """Validate uploaded batch DataFrame and coerce feature columns to numeric.
+
+    Missing-value policy:
+        Genuinely missing cells (``NaN``, ``None``, or empty/whitespace-only
+        strings) are preserved as ``NaN`` so the model pipeline's median imputer
+        can handle them. Malformed non-numeric values (e.g. ``"abc"``,
+        ``"N/A_bad"``, booleans) are rejected with a descriptive ``ValueError``
+        rather than being silently coerced to ``NaN``.
+    """
     if df.empty:
         raise ValueError("Uploaded CSV contains no rows.")
 
@@ -38,7 +46,37 @@ def validate_transaction_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
     validated = df[FEATURE_COLS].copy()
     for col in FEATURE_COLS:
-        coerced = pd.to_numeric(validated[col], errors="coerce")
+        raw = validated[col]
+        if pd.api.types.is_bool_dtype(raw):
+            raise ValueError(
+                f"Column '{col}' contains boolean values instead of numeric values."
+            )
+
+        if pd.api.types.is_numeric_dtype(raw):
+            coerced = raw.astype(float)
+        else:
+            # Reject individual boolean entries inside object columns.
+            bool_mask = raw.map(lambda v: isinstance(v, (bool, np.bool_)))
+            if bool_mask.any():
+                raise ValueError(
+                    f"Column '{col}' contains boolean value(s) instead of numeric values."
+                )
+
+            # Treat empty/whitespace-only strings the same as genuinely missing cells.
+            stripped_empty = raw.map(lambda v: isinstance(v, str) and v.strip() == "")
+            missing_mask = raw.isna() | stripped_empty
+            coerced = pd.to_numeric(raw.where(~missing_mask, np.nan), errors="coerce")
+
+            malformed_mask = (~missing_mask) & coerced.isna()
+            if malformed_mask.any():
+                bad_count = int(malformed_mask.sum())
+                samples = [repr(v) for v in raw[malformed_mask].head(3).tolist()]
+                raise ValueError(
+                    f"Column '{col}' contains {bad_count} malformed non-numeric value(s) "
+                    f"(e.g. {', '.join(samples)}). Missing values are imputed, but "
+                    f"non-numeric entries are not allowed."
+                )
+
         if coerced.isna().all():
             raise ValueError(f"Column '{col}' contains no valid numeric values.")
         validated[col] = coerced

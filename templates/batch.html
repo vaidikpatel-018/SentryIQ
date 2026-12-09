@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block title %}Batch Analysis — SentryIQ{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="container container-medium">
+  <div class="page-header">
+    <p class="page-eyebrow">CSV Scoring</p>
+    <h1 class="page-title">Batch Analysis</h1>
+    <p class="page-lead">
+      Upload a CSV file containing the 30 required columns (<code>Time</code>, <code>V1</code>–<code>V28</code>, <code>Amount</code>)
+      to score transactions in memory without persisting uploaded data.
+    </p>
+  </div>
+
+  <div class="surface">
+    <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload CSV file">
+      <p class="dropzone-title">Drag and drop a CSV file here, or click to browse</p>
+      <p class="dropzone-sub" id="selected-file-label">
+        Maximum {{ max_batch_mb }} MB and {{ "{:,}".format(max_batch_rows) }} rows.
+        Empty cells are median-imputed; malformed non-numeric values are rejected.
+      </p>
+    </div>
+    <input id="batch-file-input" type="file" accept=".csv,text/csv" class="sr-only">
+
+    <div class="batch-toolbar">
+      {% if has_sample_csv %}
+      <a class="btn btn-secondary" href="{{ url_for('download_sample_csv') }}">Download sample CSV</a>
+      {% endif %}
+      <div class="batch-actions">
+        <button id="batch-clear-btn" class="btn btn-secondary hidden" type="button">Remove file</button>
+        <button id="batch-submit-btn" class="btn btn-primary" type="button" disabled>Analyze CSV</button>
+      </div>
+    </div>
+
+    <div id="batch-status" class="notice hidden" role="status" aria-live="polite"></div>
+    <div id="batch-error" class="notice notice-error hidden" role="alert"></div>
+  </div>
+
+  <section id="batch-results" class="section-block hidden" aria-live="polite">
+    <div class="metrics-row">
+      <div class="metric-box">
+        <div class="metric-box-label">Transactions Scored</div>
+        <div id="batch-total" class="metric-box-val">0</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-box-label">Flagged Fraudulent</div>
+        <div id="batch-flagged" class="metric-box-val text-fraud">0</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-box-label">Medium Risk</div>
+        <div id="batch-medium" class="metric-box-val text-medium">0</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-box-label">Low Risk</div>
+        <div id="batch-low" class="metric-box-val text-legit">0</div>
+      </div>
+    </div>
+
+    <div class="chart-section section-block">
+      <h2 class="chart-heading">Risk Distribution</h2>
+      <p class="chart-caption">Count of uploaded transactions assigned to Low, Medium, and High risk tiers.</p>
+      <div id="batch-risk-chart" class="chart-canvas"></div>
+    </div>
+
+    <div class="section-block">
+      <div class="batch-toolbar" style="margin-top: 0; margin-bottom: 1rem;">
+        <h2 class="section-title" style="margin: 0;">Flagged Transactions (Top 100 by Score)</h2>
+        <button id="download-scored-btn" class="btn btn-primary" type="button">Download scored CSV</button>
+      </div>
+      <div id="batch-no-flagged" class="notice notice-info hidden">
+        No transactions exceeded the fraud classification threshold.
+      </div>
+      <div id="batch-table-wrap" class="table-wrap hidden">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">Row</th>
+              <th class="num">Time</th>
+              <th class="num">Amount</th>
+              <th class="num">Fraud Score</th>
+              <th>Risk Level</th>
+              <th>Classification</th>
+            </tr>
+          </thead>
+          <tbody id="batch-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/batch.js') }}" defer></script>
+{% endblock %}
