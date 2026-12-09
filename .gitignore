@@ -1,0 +1,29 @@
+# Raw dataset (excluded from Git tracking)
+data/creditcard.csv
+*.csv
+!data/sample_transactions.csv
+
+# Python / Virtualenv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Model artifacts (reproducible via python train.py; compressed bundle is ~865 KB)
+!artifacts/sentryiq_model.joblib
+
+# Credentials & temporary files
+.env
+.env.*
+*.pem
+*.key
+.streamlit/secrets.toml
+*.tmp
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
